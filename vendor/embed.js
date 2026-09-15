@@ -5,6 +5,18 @@
     console.debug('[ember-embedded-snippet] %s', msg);
   }
 
+  function injectGlimmerValidatorGuardDisable(head) {
+    // Re-booting this custom element (disconnect + reconnect on the same page)
+    // re-injects the app's vendor bundle, which re-executes @glimmer/validator's
+    // module-scope singleton guard and throws "has been included twice". Disable
+    // that guard before the vendor bundle loads.
+    // See https://github.com/glimmerjs/glimmer-vm/issues/1252 (unfixed, repo archived).
+    let guardTag = document.createElement('script');
+    guardTag.textContent =
+      "globalThis[Symbol.for('GLIMMER_VALIDATOR_REGISTRATION')] = false;";
+    head.appendChild(guardTag);
+  }
+
   function injectScript(script, head, host) {
     return new Promise((resolve) => {
       let scriptTag = document.createElement('script');
@@ -88,6 +100,7 @@
 
     injectLinks(links, head, host);
     injectStyles(styles, head);
+    injectGlimmerValidatorGuardDisable(head);
     await injectScripts(scripts, head, host);
   }
 
