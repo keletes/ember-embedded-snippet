@@ -101,6 +101,16 @@ export default class FooController extends Controller {
 }
 ```
 
+### Several elements on one page
+
+A page can hold any number of your app's element, booting at any time. The app's scripts are loaded and run only once
+per page; every element gets its own `Application` instance, root element and custom arguments. Module level state is
+shared by all of them, and so is the URL: with more than one element on a page, use the `none` location type.
+
+Scripts are added to the document's `<head>` (data scripts such as `application/json` are added to each element). An element
+moved within the document keeps its app running; one that is removed and added again boots a new app. If a script fails to
+load, an error is logged and the next element to boot tries again.
+
 
 Contributing
 ------------------------------------------------------------------------------

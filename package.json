@@ -1,6 +1,6 @@
 {
   "name": "ember-embedded-snippet",
-  "version": "1.9.2",
+  "version": "1.10.0",
   "description": "Embed Ember apps into external pages with a simple snippet",
   "keywords": [
     "ember-addon"
