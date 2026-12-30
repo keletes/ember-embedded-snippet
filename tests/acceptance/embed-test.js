@@ -1,4 +1,3 @@
-/* global globalThis */
 import { module, test } from 'qunit';
 
 function waitFor(
@@ -34,16 +33,6 @@ module('Acceptance | embed', function (hooks) {
     // Remove styles for leaking styles test.
     // We cannot remove them from tests/index.html unfortunatly, as Embroider won't allow this
     document.querySelector('link[href$="dummy.css"]').remove();
-  });
-
-  hooks.beforeEach(function () {
-    // With the way we load the JS when bootstrapping our embedded app every time, Glimmer thinks we are including
-    // `@glimmer/validator` twice, which is not the case. Using this workaround here to silence the assertion.
-    // This shouldn't be an issue in production as long as we are not loading vendor.js twice, only happening here
-    // because of our test setup (needing vendor.js for test infrastructure, but also loading it again in tests during
-    // embedded bootstrapping)
-    // See also https://github.com/glimmerjs/glimmer-vm/issues/1252
-    globalThis[Symbol.for('GLIMMER_VALIDATOR_REGISTRATION')] = false;
   });
 
   hooks.afterEach(function () {
@@ -260,6 +249,126 @@ module('Acceptance | embed', function (hooks) {
       assert.dom('[data-test-arg]').exists({ count: 2 });
       assert.dom('[data-test-arg="foo"]').hasText('1');
       assert.dom('[data-test-arg="bar"]').hasText('2');
+    });
+  });
+
+  module('several elements', function () {
+    function addElement(attributes = {}) {
+      const ce = document.createElement('dummy-app');
+      for (const [name, value] of Object.entries(attributes)) {
+        ce.setAttribute(name, value);
+      }
+      document.querySelector('#ember-testing').appendChild(ce);
+      return ce;
+    }
+
+    const rendered = (ce) => waitFor('.title', { doc: ce });
+    const liveFoo = (ce) =>
+      ce.querySelector('[data-test-live-foo]').textContent.trim();
+    const wait = () => new Promise((resolve) => setTimeout(resolve, 50));
+
+    // [runs of the inline script, injected app scripts]
+    const scriptRuns = () => [
+      window.__inline_script__,
+      document.head.querySelectorAll('script[src$="assets/dummy.js"]').length,
+    ];
+
+    test('boots on a page where glimmer is loaded already', async function (assert) {
+      const iframe = document.createElement('iframe');
+      iframe.srcdoc = `
+        <script>window[Symbol.for('GLIMMER_VALIDATOR_REGISTRATION')] = true;</script>
+        <script src="/embed.js"></script>
+        <dummy-app eager></dummy-app>`;
+      const loaded = new Promise((resolve) => (iframe.onload = resolve));
+      document.querySelector('#ember-testing').appendChild(iframe);
+      await loaded;
+
+      await waitFor('dummy-app .title', { doc: iframe.contentDocument });
+
+      assert.dom('dummy-app .title', iframe.contentDocument).exists();
+    });
+
+    test('boot together, with own args', async function (assert) {
+      const elements = ['a', 'b', 'c'].map((foo) =>
+        addElement({ eager: '', foo })
+      );
+
+      await Promise.all(elements.map(rendered));
+
+      assert.deepEqual(elements.map(liveFoo), ['a', 'b', 'c']);
+      assert.deepEqual(scriptRuns(), [1, 1], 'scripts ran once');
+    });
+
+    test('boot one after the other', async function (assert) {
+      const first = addElement({ foo: 'a' });
+      await rendered(first);
+      const second = addElement({ foo: 'b' });
+      await rendered(second);
+
+      assert.deepEqual([first, second].map(liveFoo), ['a', 'b']);
+      assert.deepEqual(scriptRuns(), [1, 1], 'scripts ran once');
+    });
+
+    test('attribute changes reach only their element', async function (assert) {
+      const first = addElement({ foo: 'a' });
+      const second = addElement({ foo: 'b' });
+      await Promise.all([first, second].map(rendered));
+
+      second.setAttribute('foo', 'changed');
+      await wait();
+
+      assert.deepEqual([first, second].map(liveFoo), ['a', 'changed']);
+    });
+
+    test('starts again when added again', async function (assert) {
+      const ce = addElement({ foo: 'a' });
+      await rendered(ce);
+
+      ce.remove();
+      await wait();
+      ce.setAttribute('foo', 'b');
+      document.querySelector('#ember-testing').appendChild(ce);
+      await rendered(ce);
+      await wait();
+
+      assert.dom('.title', ce).exists({ count: 1 });
+      assert.strictEqual(liveFoo(ce), 'b');
+
+      // removed and added back in the same task
+      ce.remove();
+      document.querySelector('#ember-testing').appendChild(ce);
+      await wait();
+
+      assert.dom('.title', ce).exists({ count: 1 });
+      ce.setAttribute('foo', 'c');
+      await wait();
+      assert.strictEqual(liveFoo(ce), 'c');
+    });
+
+    test('keeps running when moved', async function (assert) {
+      const ce = addElement();
+      await rendered(ce);
+      const title = ce.querySelector('.title');
+      const target = document.createElement('div');
+      document.querySelector('#ember-testing').appendChild(target);
+
+      target.appendChild(ce);
+      await wait();
+
+      assert.strictEqual(ce.querySelector('.title'), title);
+    });
+
+    test('does not start when removed while booting', async function (assert) {
+      const ce = addElement({ eager: '' });
+      ce.remove();
+      await wait();
+
+      assert.dom('.title', ce).doesNotExist();
+
+      document.querySelector('#ember-testing').appendChild(ce);
+      await rendered(ce);
+
+      assert.dom('.title', ce).exists({ count: 1 });
     });
   });
 });

@@ -1,3 +1,12 @@
+## v1.10.0 (2026-12-29)
+
+#### :rocket: Enhancement
+* Several elements on one page share the app's scripts, which are loaded only once. Executable scripts are now added to the document's `<head>`
+* An element removed and added again boots again
+
+#### :bug: Bug Fix
+* The element's own `loading` attribute is no longer passed to the app as a custom argument
+
 
 
 ## v0.7.1 (2022-05-05)
